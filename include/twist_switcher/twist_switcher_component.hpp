@@ -11,6 +11,7 @@
 //ros2
 #include <geometry_msgs/msg/twist.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <rclcpp/version.h>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/string.hpp>
 #include <std_srvs/srv/set_bool.hpp>
@@ -86,24 +87,28 @@ public:
     }
 
     // service (in dedicated reentrant callback group)
-    ems_srv_ = this->create_service<std_srvs::srv::SetBool>(
-      "twist_bridge/ems",
-      [this](
+    auto ems_cb = [this](
         const std_srvs::srv::SetBool::Request::SharedPtr req,
         const std_srvs::srv::SetBool::Response::SharedPtr res) {
-        const bool next_ems = req->data;
-        ems_.store(next_ems);
-        res->success = true;
-        res->message = next_ems ? "Emergency stop ON" : "Emergency stop OFF";
-        if (next_ems) {
-          RCLCPP_WARN(this->get_logger(), "Emergency stop ON");
-          twsit_pub_->publish(stop());
-        } else {
-          RCLCPP_INFO(this->get_logger(), "Emergency stop OFF");
-        }
-        publishEmsState();
-      },
-      rclcpp::ServicesQoS(), ctrl_cb_group_);
+      const bool next_ems = req->data;
+      ems_.store(next_ems);
+      res->success = true;
+      res->message = next_ems ? "Emergency stop ON" : "Emergency stop OFF";
+      if (next_ems) {
+        RCLCPP_WARN(this->get_logger(), "Emergency stop ON");
+        twsit_pub_->publish(stop());
+      } else {
+        RCLCPP_INFO(this->get_logger(), "Emergency stop OFF");
+      }
+      publishEmsState();
+    };
+#if RCLCPP_VERSION_GTE(21, 0, 0)
+    ems_srv_ = this->create_service<std_srvs::srv::SetBool>(
+      "twist_bridge/ems", ems_cb, rclcpp::ServicesQoS(), ctrl_cb_group_);
+#else
+    ems_srv_ = this->create_service<std_srvs::srv::SetBool>(
+      "twist_bridge/ems", ems_cb, rmw_qos_profile_services_default, ctrl_cb_group_);
+#endif
 
     publishEmsState();
     publishCurrentTopic();
